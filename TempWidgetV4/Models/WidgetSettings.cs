@@ -19,6 +19,7 @@ namespace TempWidgetV4.Models
         [DataMember] public bool Topmost { get; set; } = true;
         [DataMember] public bool HoverEnabled { get; set; } = true;
         [DataMember] public bool ClickThrough { get; set; } = false;
+        [DataMember] public bool? AutoGameLock { get; set; } = true;
 
         // Varsayılan tema: Sıcaklığa göre dinamik (Yeşil / Sarı / Kırmızı)
         [DataMember] public string ColorTheme { get; set; } = "Dynamic";

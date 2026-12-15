@@ -21,7 +21,7 @@ Windows 10 ve Windows 11 estetiğine uyumlu, ultra hafif (**~3 MB**), kurulumsuz
 * **4 Köşeden Akıcı Ölçeklendirme (`1.0× – 2.0×`):** Herhangi bir köşeden sürükleyerek karşı köşeyi sabit tutup vektörel keskinlikle istediğiniz boyuta getirebilir, köşeye çift tıklayarak `1.0×` boyutuna dönebilirsiniz.
 * **Özel Koyu Pencereler & Detay İpucu:** Standart `MessageBox` yerine `#12151C` + `Nunito` tasarımlı koyu PawnIO kurulum ve **Sensör & Profil Tanılama** pencereleri; fareyle üzerine gelince disk sıcaklıkları ve gerçek fiziksel RAM (`GlobalMemoryStatusEx`) bilgilerini gösteren 2 sütunlu yuvarlak koyu ipucu.
 * **Tekleşmiş 11 Satır Koyu Menü & Çift Dil (`TR / EN`):** Hem widget'ta hem sistem tepsisinde birebir aynı kompakt koyu menü; sistem dilini otomatik algılar ve anında `Otomatik / English / Türkçe` geçişi sunar.
-* **Oyun Kilidi & UAC'siz Otomatik Başlatma:** Tepsi ikonuna çift tıklayarak tıklama geçirgen kilidi açıp kapatabilirsiniz; Windows Görev Zamanlayıcı COM API (`Schedule.Service`) ile oturum açılışında UAC sormadan başlar.
+* **Otomatik & Manuel Oyun Kilidi + UAC'siz Otomatik Başlatma:** Tam ekran veya çerçevesiz tam ekran bir oyun açıldığında 1 saniye içinde otomatik tıklama geçirgen kilide geçer, Alt+Tab veya çıkışta normale döner (normal maksimize uygulamalarda tetiklenmez); manuel kilit için tepsi ikonuna çift tıklanabilir. Windows Görev Zamanlayıcı COM API (`Schedule.Service`) ile oturum açılışında UAC sormadan başlar.
 
 ---
 

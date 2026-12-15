@@ -21,7 +21,7 @@ An ultra-lightweight (**~3 MB**), portable, dark-themed **CPU / GPU / Disk / RAM
 * **Smooth 4-Corner Scaling (`1.0× – 2.0×`):** Drag any of the 4 corners (with the opposite corner anchored in place) to resize smoothly with crisp WPF vector rendering; double-click any corner to reset to `1.0×`.
 * **Custom Dark Dialogs & Tooltip:** Bespoke `#12151C` + `Nunito` dark windows for PawnIO setup, sensor/profile diagnostics (with clipboard copy), and a rounded 2-column hover tooltip showing per-drive temperatures and exact physical RAM (`GlobalMemoryStatusEx`).
 * **Unified Compact Dark Menu & Bilingual UI (`EN / TR`):** Identical 11-row dark slate menu from both the widget and system tray, with automatic system language detection and instant `Auto / English / Türkçe` switching.
-* **Game Lock (Click-Through) & UAC-Free Startup:** Double-click the tray icon to toggle click-through; native Windows Task Scheduler COM API (`Schedule.Service`) starts elevated at logon without UAC prompts.
+* **Auto & Manual Game Lock (Click-Through) + UAC-Free Startup:** Automatically engages temporary click-through lock whenever a fullscreen / borderless fullscreen game is in the foreground (ignoring normal maximized apps and desktop) and releases it on Alt+Tab or exit; double-click the tray icon to toggle manual lock. Native Task Scheduler COM API (`Schedule.Service`) starts elevated at logon without UAC prompts.
 
 ---
 

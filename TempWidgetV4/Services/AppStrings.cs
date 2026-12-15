@@ -43,6 +43,7 @@ namespace TempWidgetV4.Services
         // Ana menü (11 satır dengeli yapı)
         public string MenuTopmost => IsTurkish ? "Her şeyin üzerinde göster" : "Always on top";
         public string MenuClickThrough => IsTurkish ? "Oyun kilidi (tıklama geçirgen)" : "Game lock (click-through)";
+        public string MenuAutoGameLock => IsTurkish ? "Otomatik oyun kilidi (tam ekranda)" : "Auto game lock (fullscreen)";
         public string MenuStartWithWindows => IsTurkish ? "Windows ile başlat" : "Start with Windows";
         public string MenuHover => IsTurkish ? "Fareyle üzerine gelince belirginleş" : "Brighten on mouse hover";
         public string MenuOpacity => IsTurkish ? "Normal opaklık" : "Normal opacity";
@@ -115,6 +116,10 @@ namespace TempWidgetV4.Services
         public string TrayTooltipLocked => IsTurkish
             ? "TempWidgetV4 (Kilitli - açmak için çift tıkla)"
             : "TempWidgetV4 (Locked - double-click to unlock)";
+
+        public string TrayTooltipAutoLocked => IsTurkish
+            ? "TempWidgetV4 (Otomatik oyun kilidi aktif)"
+            : "TempWidgetV4 (Auto game lock active)";
 
         public string TrayTooltipUnlocked => IsTurkish
             ? "TempWidgetV4 (Kilitlemek için çift tıkla)"

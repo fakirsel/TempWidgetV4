@@ -1,14 +1,15 @@
 # TempWidgetV4 — Windows 10/11 Ultra Hafif CPU/GPU/Disk/RAM Widget'ı Kapsamlı Proje Dokümantasyonu
 
-Bu doküman, **TempWidgetV4 (`v4.0.0`)** uygulamasının amacını, V3'ten V4'e yapılan mimari dönüşümü (`182 MB → 3,00 MiB`), tasarım kararlarını, eksiksiz kaynak kodlarını ve sıfırdan derleme/yayınlama adımlarını içerir.
+Bu doküman, **TempWidgetV4 (`v4.1.0`)** uygulamasının amacını, V3'ten V4'e yapılan mimari dönüşümü (`182 MB → 3,01 MiB`), tasarım kararlarını, eksiksiz kaynak kodlarını ve sıfırdan derleme/yayınlama adımlarını içerir.
 
 ---
 
 ## 1. Projenin Amacı ve V4 Temel Özellikleri
 
-**TempWidgetV4**, Windows 10 ve Windows 11 estetiğine uyumlu, yalnızca **3,00 MiB** boyutunda, kurulumsuz, karanlık temalı ve modüler bir masaüstü donanım sıcaklık/bellek izleyicisidir.
+**TempWidgetV4**, Windows 10 ve Windows 11 estetiğine uyumlu, yalnızca **3,01 MiB** boyutunda, kurulumsuz, karanlık temalı ve modüler bir masaüstü donanım sıcaklık/bellek izleyicisidir.
 
-* **3,00 MiB Tek Dosya (Sıfır Kurulum):** Windows 10/11'de yerleşik bulunan `.NET Framework 4.8` + `Costura.Fody` ile V3'teki `182 MB` boyutundan **60 kat küçültüldü**; ek `.NET` çalışma zamanı veya harici `.dll` gerektirmez.
+* **3,01 MiB Tek Dosya (Sıfır Kurulum):** Windows 10/11'de yerleşik bulunan `.NET Framework 4.8` + `Costura.Fody` ile V3'teki `182 MB` boyutundan **60 kat küçültüldü**; ek `.NET` çalışma zamanı veya harici `.dll` gerektirmez.
+* **Otomatik Tam Ekran Oyun Kilidi (`FullscreenDetector.cs`):** DirectX tam ekran ve çerçevesiz tam ekran (borderless) oyunları ~1 saniyede algılayarak widget'ı otomatik tıklama-geçirgen (click-through) moda alır; oyundan çıkıldığında kilidi kendiliğinden kaldırır. Ekranı kaplamış standart uygulamalar (Word, tarayıcı vb.) ve masaüstü hariç tutulur.
 * **Dinamik Termal Renk Modu (Varsayılan) + 3 Estetik Tema:** Sıcaklık ve RAM doluluğuna göre otomatik **Yeşil → Sarı → Kırmızı** renk geçişi, isteğe bağlı **kritik kırmızı çerçeve uyarısı** ve 3 sade estetik tema (*Turuncu & Yeşil*, *Buz Mavisi & Turuncu*, *Mavi & Mor*).
 * **Mimari Bazlı Akıllı Termal Profiller (`ThermalProfiles.cs`):** AMD Ryzen AM5/X3D/AM4, Intel 6–14. nesil / Core Ultra, Laptop `+5°C` tolerans, NVIDIA RTX/GTX, AMD Radeon, Intel Arc, NVMe/SATA SSD, HDD ve RAM % için otomatik eşik seçimi + `Otomatik / Serin / Sıcak (Laptop)` ön ayarları.
 * **Modüler RAM & Disk Kartı (4 Yön × 2 Stil + Tek Kart 4 Satır):**
@@ -29,7 +30,7 @@ Bu doküman, **TempWidgetV4 (`v4.0.0`)** uygulamasının amacını, V3'ten V4'e 
 | :--- | :--- | :--- |
 | **Giriş & Tek Örnek** | `App.xaml`, `App.xaml.cs` | `Mutex` tek örnek koruması ve ana pencere açılışı |
 | **Model** | `Models/WidgetSettings.cs` | `%AppData%\TempWidgetV4\settings.json` yerleşik JSON kalıcılığı |
-| **Servisler** | `Services/HardwareMonitorService.cs`, `ThermalProfiles.cs`, `DiskPowerHelper.cs`, `PawnIoManager.cs`, `StartupTaskManager.cs`, `AppStrings.cs` | Donanım okuma, mimari profiller, uyuyan HDD kontrolü, PawnIO, COM Görev Zamanlayıcı ve TR/EN yerelleştirme |
+| **Servisler** | `Services/HardwareMonitorService.cs`, `ThermalProfiles.cs`, `DiskPowerHelper.cs`, `FullscreenDetector.cs`, `PawnIoManager.cs`, `StartupTaskManager.cs`, `AppStrings.cs` | Donanım okuma, mimari profiller, uyuyan HDD kontrolü, tam ekran oyun algılama, PawnIO, COM Görev Zamanlayıcı ve TR/EN yerelleştirme |
 | **Arayüz** | `MainWindow.xaml(.cs)`, `UI/DarkMenuRenderer.cs`, `UI/WidgetDialogs.cs` | Modüler kartlar, 4 köşe ölçeklendirme, 11 satır koyu menü ve özel koyu dialoglar |
 
 ```text
@@ -48,6 +49,7 @@ TempWidgetV4/
 │   ├── Services/
 │   │   ├── AppStrings.cs
 │   │   ├── DiskPowerHelper.cs
+│   │   ├── FullscreenDetector.cs
 │   │   ├── HardwareMonitorService.cs
 │   │   ├── PawnIoManager.cs
 │   │   ├── StartupTaskManager.cs
@@ -96,7 +98,7 @@ TempWidgetV4/
     <ApplicationIcon>app.ico</ApplicationIcon>
     <AssemblyName>TempWidgetV4</AssemblyName>
     <RootNamespace>TempWidgetV4</RootNamespace>
-    <Version>4.0.0</Version>
+    <Version>4.1.0</Version>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
@@ -137,7 +139,7 @@ TempWidgetV4/
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="4.0.0.0" name="TempWidgetV4.app"/>
+  <assemblyIdentity version="4.1.0.0" name="TempWidgetV4.app"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
@@ -245,6 +247,7 @@ namespace TempWidgetV4.Models
         [DataMember] public bool Topmost { get; set; } = true;
         [DataMember] public bool HoverEnabled { get; set; } = true;
         [DataMember] public bool ClickThrough { get; set; } = false;
+        [DataMember] public bool? AutoGameLock { get; set; } = true;
 
         // Varsayılan tema: Sıcaklığa göre dinamik (Yeşil / Sarı / Kırmızı)
         [DataMember] public string ColorTheme { get; set; } = "Dynamic";
@@ -367,6 +370,7 @@ namespace TempWidgetV4.Services
         // Ana menü (11 satır dengeli yapı)
         public string MenuTopmost => IsTurkish ? "Her şeyin üzerinde göster" : "Always on top";
         public string MenuClickThrough => IsTurkish ? "Oyun kilidi (tıklama geçirgen)" : "Game lock (click-through)";
+        public string MenuAutoGameLock => IsTurkish ? "Otomatik oyun kilidi (tam ekranda)" : "Auto game lock (fullscreen)";
         public string MenuStartWithWindows => IsTurkish ? "Windows ile başlat" : "Start with Windows";
         public string MenuHover => IsTurkish ? "Fareyle üzerine gelince belirginleş" : "Brighten on mouse hover";
         public string MenuOpacity => IsTurkish ? "Normal opaklık" : "Normal opacity";
@@ -439,6 +443,10 @@ namespace TempWidgetV4.Services
         public string TrayTooltipLocked => IsTurkish
             ? "TempWidgetV4 (Kilitli - açmak için çift tıkla)"
             : "TempWidgetV4 (Locked - double-click to unlock)";
+
+        public string TrayTooltipAutoLocked => IsTurkish
+            ? "TempWidgetV4 (Otomatik oyun kilidi aktif)"
+            : "TempWidgetV4 (Auto game lock active)";
 
         public string TrayTooltipUnlocked => IsTurkish
             ? "TempWidgetV4 (Kilitlemek için çift tıkla)"
@@ -1551,7 +1559,162 @@ namespace TempWidgetV4.Services
 }
 ```
 
-### 3.14. `TempWidgetV4/UI/DarkMenuRenderer.cs`
+### 3.14. `TempWidgetV4/Services/FullscreenDetector.cs`
+```csharp
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace TempWidgetV4.Services
+{
+    /// <summary>
+    /// Ön planda tam ekran (Direct3D veya çerçevesiz tam ekran / Borderless Fullscreen)
+    /// bir oyun ya da uygulama çalışıp çalışmadığını algılar.
+    /// </summary>
+    public static class FullscreenDetector
+    {
+        private const int QunsRunningD3dFullScreen = 3;
+        private const uint MonitorDefaultToNearest = 2;
+        private const int GwlStyle = -16;
+        private const int WsCaption = 0x00C00000;
+
+        public static bool IsFullscreenAppActive(IntPtr ownWindowHandle)
+        {
+            try
+            {
+                // 1. Sinyal: Windows'un kendi Direct3D tam ekran oyun bildirimi
+                if (SHQueryUserNotificationState(out int state) == 0 && state == QunsRunningD3dFullScreen)
+                    return true;
+
+                // 2. Sinyal: Ön plan penceresinin monitörü görev çubuğu dahil tam kaplaması (Borderless Fullscreen)
+                IntPtr fg = GetForegroundWindow();
+                if (fg == IntPtr.Zero || fg == ownWindowHandle)
+                    return false;
+
+                if (!IsWindowVisible(fg) || IsIconic(fg))
+                    return false;
+
+                string className = GetWindowClassName(fg);
+                if (IsShellOrDesktopClass(className))
+                    return false;
+
+                if (!GetWindowRect(fg, out Rect winRect))
+                    return false;
+
+                IntPtr monitor = MonitorFromWindow(fg, MonitorDefaultToNearest);
+                if (monitor == IntPtr.Zero)
+                    return false;
+
+                var monInfo = new MonitorInfo { cbSize = Marshal.SizeOf(typeof(MonitorInfo)) };
+                if (!GetMonitorInfo(monitor, ref monInfo))
+                    return false;
+
+                Rect mon = monInfo.rcMonitor;
+                Rect work = monInfo.rcWork;
+
+                bool coversFullMonitor =
+                    winRect.Left <= mon.Left + 2 &&
+                    winRect.Top <= mon.Top + 2 &&
+                    winRect.Right >= mon.Right - 2 &&
+                    winRect.Bottom >= mon.Bottom - 2;
+
+                if (!coversFullMonitor)
+                    return false;
+
+                // Görev çubuğu otomatik gizli sistemlerde (rcMonitor == rcWork) normal maksimize pencereleri
+                // oyun sanmamak için pencerenin başlık çubuğu (WS_CAPTION) olup olmadığını kontrol et.
+                bool taskbarHidden =
+                    work.Left == mon.Left &&
+                    work.Top == mon.Top &&
+                    work.Right == mon.Right &&
+                    work.Bottom == mon.Bottom;
+
+                if (taskbarHidden)
+                {
+                    int style = GetWindowLong(fg, GwlStyle);
+                    if ((style & WsCaption) == WsCaption)
+                        return false;
+                }
+
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool IsShellOrDesktopClass(string className)
+        {
+            return className.Equals("Progman", StringComparison.OrdinalIgnoreCase) ||
+                   className.Equals("WorkerW", StringComparison.OrdinalIgnoreCase) ||
+                   className.Equals("Shell_TrayWnd", StringComparison.OrdinalIgnoreCase) ||
+                   className.Equals("Shell_SecondaryTrayWnd", StringComparison.OrdinalIgnoreCase) ||
+                   className.Equals("NotifyIconOverflowWindow", StringComparison.OrdinalIgnoreCase) ||
+                   className.Equals("Windows.UI.Core.CoreWindow", StringComparison.OrdinalIgnoreCase) ||
+                   className.Equals("TaskListThumbnailWnd", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string GetWindowClassName(IntPtr hwnd)
+        {
+            var sb = new StringBuilder(128);
+            int len = GetClassName(hwnd, sb, sb.Capacity);
+            return len > 0 ? sb.ToString() : string.Empty;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Rect
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MonitorInfo
+        {
+            public int cbSize;
+            public Rect rcMonitor;
+            public Rect rcWork;
+            public uint dwFlags;
+        }
+
+        [DllImport("shell32.dll")]
+        private static extern int SHQueryUserNotificationState(out int pquns);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
+        private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetWindowRect(IntPtr hWnd, out Rect lpRect);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfo lpmi);
+
+        [DllImport("user32.dll")]
+        private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+    }
+}
+```
+
+### 3.15. `TempWidgetV4/UI/DarkMenuRenderer.cs`
 ```csharp
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
@@ -1652,7 +1815,7 @@ namespace TempWidgetV4.UI
 }
 ```
 
-### 3.15. `TempWidgetV4/UI/WidgetDialogs.cs`
+### 3.16. `TempWidgetV4/UI/WidgetDialogs.cs`
 ```csharp
 using System;
 using System.Windows;
@@ -2220,7 +2383,7 @@ namespace TempWidgetV4.UI
 }
 ```
 
-### 3.16. `TempWidgetV4/MainWindow.xaml`
+### 3.17. `TempWidgetV4/MainWindow.xaml`
 ```xml
 <Window x:Class="TempWidgetV4.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -2625,7 +2788,7 @@ namespace TempWidgetV4.UI
 </Window>
 ```
 
-### 3.17. `TempWidgetV4/MainWindow.xaml.cs`
+### 3.18. `TempWidgetV4/MainWindow.xaml.cs`
 ```csharp
 using System;
 using System.Collections.Generic;
@@ -2710,6 +2873,9 @@ namespace TempWidgetV4
         private double normalOpacity = 0.45;
         private bool hoverEnabled = true;
         private bool clickThrough;
+        private bool autoGameLock = true;
+        private bool isAutoLockedNow;
+        private bool IsEffectivelyClickThrough => clickThrough || isAutoLockedNow;
         private string currentThemeKey = "Dynamic";
         private bool criticalBorderAlert = true;
         private string thermalProfileMode = "Auto";
@@ -2801,6 +2967,7 @@ namespace TempWidgetV4
             hoverEnabled = settings.HoverEnabled;
             normalOpacity = Clamp(settings.NormalOpacity, 0.20, 1.0);
             clickThrough = settings.ClickThrough;
+            autoGameLock = settings.AutoGameLock ?? true;
             currentThemeKey = NormalizeThemeKey(settings.ColorTheme);
             criticalBorderAlert = settings.CriticalBorderAlert;
             thermalProfileMode = NormalizeProfileMode(settings.ThermalProfileMode);
@@ -3138,6 +3305,7 @@ namespace TempWidgetV4
                     return;
 
                 lastSnapshot = snap;
+                UpdateAutoGameLockState();
                 RenderSnapshot();
             }));
         }
@@ -3514,13 +3682,37 @@ namespace TempWidgetV4
             int style = GetWindowLong(hwnd, GwlExStyle);
             style |= WsExToolWindow;
 
-            if (clickThrough)
+            if (IsEffectivelyClickThrough)
                 style |= WsExTransparent;
             else
                 style &= ~WsExTransparent;
 
             SetWindowLong(hwnd, GwlExStyle, style);
             UpdateTrayTooltip();
+        }
+
+        private void UpdateAutoGameLockState()
+        {
+            if (isClosing)
+                return;
+
+            var hwnd = new WindowInteropHelper(this).Handle;
+            bool shouldAutoLock =
+                autoGameLock &&
+                !clickThrough &&
+                !isContextMenuOpen &&
+                !isResizing &&
+                hwnd != IntPtr.Zero &&
+                FullscreenDetector.IsFullscreenAppActive(hwnd);
+
+            if (shouldAutoLock == isAutoLockedNow)
+                return;
+
+            isAutoLockedNow = shouldAutoLock;
+            ApplyWindowExtendedStyles();
+
+            if (isAutoLockedNow)
+                AnimateLayersOpacity(fullBright: false);
         }
 
         private void AnimateLayersOpacity(bool fullBright, int durationMs = 140)
@@ -3556,10 +3748,29 @@ namespace TempWidgetV4
         private void SetClickThrough(bool enabled)
         {
             clickThrough = enabled;
+            if (clickThrough)
+                isAutoLockedNow = false;
+
             ApplyWindowExtendedStyles();
 
-            if (clickThrough)
+            if (IsEffectivelyClickThrough)
                 AnimateLayersOpacity(fullBright: false);
+
+            SaveSettings();
+        }
+
+        private void SetAutoGameLock(bool enabled)
+        {
+            autoGameLock = enabled;
+            if (!autoGameLock && isAutoLockedNow)
+            {
+                isAutoLockedNow = false;
+                ApplyWindowExtendedStyles();
+            }
+            else if (autoGameLock)
+            {
+                UpdateAutoGameLockState();
+            }
 
             SaveSettings();
         }
@@ -3568,7 +3779,7 @@ namespace TempWidgetV4
         {
             hoverEnabled = enabled;
 
-            if (hoverEnabled && IsMouseOver && !clickThrough)
+            if (hoverEnabled && IsMouseOver && !IsEffectivelyClickThrough)
                 AnimateLayersOpacity(fullBright: true);
             else if (!isContextMenuOpen)
                 AnimateLayersOpacity(fullBright: false);
@@ -3580,7 +3791,7 @@ namespace TempWidgetV4
         {
             normalOpacity = Clamp(value, 0.20, 1.0);
 
-            if (!hoverEnabled || !IsMouseOver || clickThrough)
+            if (!hoverEnabled || !IsMouseOver || IsEffectivelyClickThrough)
                 AnimateLayersOpacity(fullBright: false);
 
             SaveSettings();
@@ -3614,6 +3825,7 @@ namespace TempWidgetV4
             settings.Topmost = Topmost;
             settings.HoverEnabled = hoverEnabled;
             settings.ClickThrough = clickThrough;
+            settings.AutoGameLock = autoGameLock;
             settings.ColorTheme = currentThemeKey;
             settings.CriticalBorderAlert = criticalBorderAlert;
             settings.ThermalProfileMode = thermalProfileMode;
@@ -3628,7 +3840,7 @@ namespace TempWidgetV4
         // Fare Etkileşimleri & Köşe Ölçeklendirme
         private void Window_MouseEnter(object sender, MouseEventArgs e)
         {
-            if (hoverEnabled && !clickThrough)
+            if (hoverEnabled && !IsEffectivelyClickThrough)
                 AnimateLayersOpacity(fullBright: true);
         }
 
@@ -3640,7 +3852,7 @@ namespace TempWidgetV4
 
         private void ResizeGrip_MouseEnter(object sender, MouseEventArgs e)
         {
-            if (!clickThrough && sender is Border grip && grip.Child is UIElement visual)
+            if (!IsEffectivelyClickThrough && sender is Border grip && grip.Child is UIElement visual)
                 visual.BeginAnimation(OpacityProperty, new DoubleAnimation(0.75, TimeSpan.FromMilliseconds(120)));
         }
 
@@ -3652,7 +3864,7 @@ namespace TempWidgetV4
 
         private void ResizeGrip_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (clickThrough || !(sender is Border grip))
+            if (IsEffectivelyClickThrough || !(sender is Border grip))
                 return;
 
             e.Handled = true;
@@ -3751,7 +3963,7 @@ namespace TempWidgetV4
         {
             base.OnMouseLeftButtonDown(e);
 
-            if (!clickThrough && !isResizing && e.ButtonState == MouseButtonState.Pressed)
+            if (!IsEffectivelyClickThrough && !isResizing && e.ButtonState == MouseButtonState.Pressed)
             {
                 try
                 {
@@ -3769,7 +3981,7 @@ namespace TempWidgetV4
         {
             base.OnMouseRightButtonUp(e);
 
-            if (!clickThrough && sharedMenu != null)
+            if (!IsEffectivelyClickThrough && sharedMenu != null)
             {
                 e.Handled = true;
                 ShowSharedContextMenuAtCursor();
@@ -3816,6 +4028,9 @@ namespace TempWidgetV4
 
             var lockItem = new Forms.ToolStripMenuItem { CheckOnClick = true };
             lockItem.Click += (_, _) => Dispatcher.Invoke(() => SetClickThrough(lockItem.Checked));
+
+            var autoLockItem = new Forms.ToolStripMenuItem { CheckOnClick = true };
+            autoLockItem.Click += (_, _) => Dispatcher.Invoke(() => SetAutoGameLock(autoLockItem.Checked));
 
             var startupItem = new Forms.ToolStripMenuItem { CheckOnClick = true };
             startupItem.Click += (_, _) => _ = Dispatcher.InvokeAsync(async () =>
@@ -3945,6 +4160,7 @@ namespace TempWidgetV4
             {
                 topmostItem,
                 lockItem,
+                autoLockItem,
                 startupItem,
                 new Forms.ToolStripSeparator(),
                 hoverItem,
@@ -3963,6 +4179,7 @@ namespace TempWidgetV4
             {
                 topmostItem.Text = EscapeMenuText(strings.MenuTopmost);
                 lockItem.Text = EscapeMenuText(strings.MenuClickThrough);
+                autoLockItem.Text = EscapeMenuText(strings.MenuAutoGameLock);
                 startupItem.Text = EscapeMenuText(strings.MenuStartWithWindows);
                 hoverItem.Text = EscapeMenuText(strings.MenuHover);
                 opacityRoot.Text = EscapeMenuText(strings.MenuOpacity);
@@ -4029,6 +4246,7 @@ namespace TempWidgetV4
 
                 topmostItem.Checked = Topmost;
                 lockItem.Checked = clickThrough;
+                autoLockItem.Checked = autoGameLock;
                 startupItem.Checked = StartupTaskManager.IsEnabled();
                 hoverItem.Checked = hoverEnabled;
 
@@ -4064,7 +4282,7 @@ namespace TempWidgetV4
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     isContextMenuOpen = false;
-                    if (!isClosing && (!IsMouseOver || !hoverEnabled || clickThrough))
+                    if (!isClosing && (!IsMouseOver || !hoverEnabled || IsEffectivelyClickThrough))
                         AnimateLayersOpacity(fullBright: false);
                 }));
             };
@@ -4111,7 +4329,9 @@ namespace TempWidgetV4
 
             trayIcon.Text = clickThrough
                 ? strings.TrayTooltipLocked
-                : strings.TrayTooltipUnlocked;
+                : isAutoLockedNow
+                    ? strings.TrayTooltipAutoLocked
+                    : strings.TrayTooltipUnlocked;
         }
 
         private static Drawing.Icon CreateTrayIcon(string cpuHex, string gpuHex)
@@ -4219,7 +4439,7 @@ Gerekli araçlar: **.NET SDK** + **.NET Framework 4.8 Targeting Pack** (Windows 
 dotnet build .\TempWidgetV4\TempWidgetV4.csproj -c Release
 ```
 
-`Costura.Fody` tüm yönetilen DLL bağımlılıklarını otomatik olarak tek dosyaya gömer. Çıktı: `TempWidgetV4\bin\Release\net48\win-x64\TempWidgetV4.exe` (~3,00 MiB).
+`Costura.Fody` tüm yönetilen DLL bağımlılıklarını otomatik olarak tek dosyaya gömer. Çıktı: `TempWidgetV4\bin\Release\net48\win-x64\TempWidgetV4.exe` (~3,01 MiB).
 
 ---
 

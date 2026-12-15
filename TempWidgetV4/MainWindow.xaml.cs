@@ -81,6 +81,9 @@ namespace TempWidgetV4
         private double normalOpacity = 0.45;
         private bool hoverEnabled = true;
         private bool clickThrough;
+        private bool autoGameLock = true;
+        private bool isAutoLockedNow;
+        private bool IsEffectivelyClickThrough => clickThrough || isAutoLockedNow;
         private string currentThemeKey = "Dynamic";
         private bool criticalBorderAlert = true;
         private string thermalProfileMode = "Auto";
@@ -172,6 +175,7 @@ namespace TempWidgetV4
             hoverEnabled = settings.HoverEnabled;
             normalOpacity = Clamp(settings.NormalOpacity, 0.20, 1.0);
             clickThrough = settings.ClickThrough;
+            autoGameLock = settings.AutoGameLock ?? true;
             currentThemeKey = NormalizeThemeKey(settings.ColorTheme);
             criticalBorderAlert = settings.CriticalBorderAlert;
             thermalProfileMode = NormalizeProfileMode(settings.ThermalProfileMode);
@@ -509,6 +513,7 @@ namespace TempWidgetV4
                     return;
 
                 lastSnapshot = snap;
+                UpdateAutoGameLockState();
                 RenderSnapshot();
             }));
         }
@@ -885,13 +890,37 @@ namespace TempWidgetV4
             int style = GetWindowLong(hwnd, GwlExStyle);
             style |= WsExToolWindow;
 
-            if (clickThrough)
+            if (IsEffectivelyClickThrough)
                 style |= WsExTransparent;
             else
                 style &= ~WsExTransparent;
 
             SetWindowLong(hwnd, GwlExStyle, style);
             UpdateTrayTooltip();
+        }
+
+        private void UpdateAutoGameLockState()
+        {
+            if (isClosing)
+                return;
+
+            var hwnd = new WindowInteropHelper(this).Handle;
+            bool shouldAutoLock =
+                autoGameLock &&
+                !clickThrough &&
+                !isContextMenuOpen &&
+                !isResizing &&
+                hwnd != IntPtr.Zero &&
+                FullscreenDetector.IsFullscreenAppActive(hwnd);
+
+            if (shouldAutoLock == isAutoLockedNow)
+                return;
+
+            isAutoLockedNow = shouldAutoLock;
+            ApplyWindowExtendedStyles();
+
+            if (isAutoLockedNow)
+                AnimateLayersOpacity(fullBright: false);
         }
 
         private void AnimateLayersOpacity(bool fullBright, int durationMs = 140)
@@ -927,10 +956,29 @@ namespace TempWidgetV4
         private void SetClickThrough(bool enabled)
         {
             clickThrough = enabled;
+            if (clickThrough)
+                isAutoLockedNow = false;
+
             ApplyWindowExtendedStyles();
 
-            if (clickThrough)
+            if (IsEffectivelyClickThrough)
                 AnimateLayersOpacity(fullBright: false);
+
+            SaveSettings();
+        }
+
+        private void SetAutoGameLock(bool enabled)
+        {
+            autoGameLock = enabled;
+            if (!autoGameLock && isAutoLockedNow)
+            {
+                isAutoLockedNow = false;
+                ApplyWindowExtendedStyles();
+            }
+            else if (autoGameLock)
+            {
+                UpdateAutoGameLockState();
+            }
 
             SaveSettings();
         }
@@ -939,7 +987,7 @@ namespace TempWidgetV4
         {
             hoverEnabled = enabled;
 
-            if (hoverEnabled && IsMouseOver && !clickThrough)
+            if (hoverEnabled && IsMouseOver && !IsEffectivelyClickThrough)
                 AnimateLayersOpacity(fullBright: true);
             else if (!isContextMenuOpen)
                 AnimateLayersOpacity(fullBright: false);
@@ -951,7 +999,7 @@ namespace TempWidgetV4
         {
             normalOpacity = Clamp(value, 0.20, 1.0);
 
-            if (!hoverEnabled || !IsMouseOver || clickThrough)
+            if (!hoverEnabled || !IsMouseOver || IsEffectivelyClickThrough)
                 AnimateLayersOpacity(fullBright: false);
 
             SaveSettings();
@@ -985,6 +1033,7 @@ namespace TempWidgetV4
             settings.Topmost = Topmost;
             settings.HoverEnabled = hoverEnabled;
             settings.ClickThrough = clickThrough;
+            settings.AutoGameLock = autoGameLock;
             settings.ColorTheme = currentThemeKey;
             settings.CriticalBorderAlert = criticalBorderAlert;
             settings.ThermalProfileMode = thermalProfileMode;
@@ -999,7 +1048,7 @@ namespace TempWidgetV4
         // Fare Etkileşimleri & Köşe Ölçeklendirme
         private void Window_MouseEnter(object sender, MouseEventArgs e)
         {
-            if (hoverEnabled && !clickThrough)
+            if (hoverEnabled && !IsEffectivelyClickThrough)
                 AnimateLayersOpacity(fullBright: true);
         }
 
@@ -1011,7 +1060,7 @@ namespace TempWidgetV4
 
         private void ResizeGrip_MouseEnter(object sender, MouseEventArgs e)
         {
-            if (!clickThrough && sender is Border grip && grip.Child is UIElement visual)
+            if (!IsEffectivelyClickThrough && sender is Border grip && grip.Child is UIElement visual)
                 visual.BeginAnimation(OpacityProperty, new DoubleAnimation(0.75, TimeSpan.FromMilliseconds(120)));
         }
 
@@ -1023,7 +1072,7 @@ namespace TempWidgetV4
 
         private void ResizeGrip_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (clickThrough || !(sender is Border grip))
+            if (IsEffectivelyClickThrough || !(sender is Border grip))
                 return;
 
             e.Handled = true;
@@ -1122,7 +1171,7 @@ namespace TempWidgetV4
         {
             base.OnMouseLeftButtonDown(e);
 
-            if (!clickThrough && !isResizing && e.ButtonState == MouseButtonState.Pressed)
+            if (!IsEffectivelyClickThrough && !isResizing && e.ButtonState == MouseButtonState.Pressed)
             {
                 try
                 {
@@ -1140,7 +1189,7 @@ namespace TempWidgetV4
         {
             base.OnMouseRightButtonUp(e);
 
-            if (!clickThrough && sharedMenu != null)
+            if (!IsEffectivelyClickThrough && sharedMenu != null)
             {
                 e.Handled = true;
                 ShowSharedContextMenuAtCursor();
@@ -1187,6 +1236,9 @@ namespace TempWidgetV4
 
             var lockItem = new Forms.ToolStripMenuItem { CheckOnClick = true };
             lockItem.Click += (_, _) => Dispatcher.Invoke(() => SetClickThrough(lockItem.Checked));
+
+            var autoLockItem = new Forms.ToolStripMenuItem { CheckOnClick = true };
+            autoLockItem.Click += (_, _) => Dispatcher.Invoke(() => SetAutoGameLock(autoLockItem.Checked));
 
             var startupItem = new Forms.ToolStripMenuItem { CheckOnClick = true };
             startupItem.Click += (_, _) => _ = Dispatcher.InvokeAsync(async () =>
@@ -1316,6 +1368,7 @@ namespace TempWidgetV4
             {
                 topmostItem,
                 lockItem,
+                autoLockItem,
                 startupItem,
                 new Forms.ToolStripSeparator(),
                 hoverItem,
@@ -1334,6 +1387,7 @@ namespace TempWidgetV4
             {
                 topmostItem.Text = EscapeMenuText(strings.MenuTopmost);
                 lockItem.Text = EscapeMenuText(strings.MenuClickThrough);
+                autoLockItem.Text = EscapeMenuText(strings.MenuAutoGameLock);
                 startupItem.Text = EscapeMenuText(strings.MenuStartWithWindows);
                 hoverItem.Text = EscapeMenuText(strings.MenuHover);
                 opacityRoot.Text = EscapeMenuText(strings.MenuOpacity);
@@ -1400,6 +1454,7 @@ namespace TempWidgetV4
 
                 topmostItem.Checked = Topmost;
                 lockItem.Checked = clickThrough;
+                autoLockItem.Checked = autoGameLock;
                 startupItem.Checked = StartupTaskManager.IsEnabled();
                 hoverItem.Checked = hoverEnabled;
 
@@ -1435,7 +1490,7 @@ namespace TempWidgetV4
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     isContextMenuOpen = false;
-                    if (!isClosing && (!IsMouseOver || !hoverEnabled || clickThrough))
+                    if (!isClosing && (!IsMouseOver || !hoverEnabled || IsEffectivelyClickThrough))
                         AnimateLayersOpacity(fullBright: false);
                 }));
             };
@@ -1482,7 +1537,9 @@ namespace TempWidgetV4
 
             trayIcon.Text = clickThrough
                 ? strings.TrayTooltipLocked
-                : strings.TrayTooltipUnlocked;
+                : isAutoLockedNow
+                    ? strings.TrayTooltipAutoLocked
+                    : strings.TrayTooltipUnlocked;
         }
 
         private static Drawing.Icon CreateTrayIcon(string cpuHex, string gpuHex)
