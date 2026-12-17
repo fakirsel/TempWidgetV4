@@ -1,6 +1,6 @@
 # TempWidgetV4 — Windows 10/11 Ultra Hafif CPU/GPU/Disk/RAM Widget'ı Kapsamlı Proje Dokümantasyonu
 
-Bu doküman, **TempWidgetV4 (`v4.1.0`)** uygulamasının amacını, V3'ten V4'e yapılan mimari dönüşümü (`182 MB → 3,01 MiB`), tasarım kararlarını, eksiksiz kaynak kodlarını ve sıfırdan derleme/yayınlama adımlarını içerir.
+Bu doküman, **TempWidgetV4 (`v4.1.1`)** uygulamasının amacını, V3'ten V4'e yapılan mimari dönüşümü (`182 MB → 3,01 MiB`), tasarım kararlarını, eksiksiz kaynak kodlarını ve sıfırdan derleme/yayınlama adımlarını içerir.
 
 ---
 
@@ -16,7 +16,7 @@ Bu doküman, **TempWidgetV4 (`v4.1.0`)** uygulamasının amacını, V3'ten V4'e 
   * Klasik `76×76` (`CPU° / GPU°`) tek kart,
   * **Altında / Üstünde / Sağında / Solunda** kenetlenen **Kompakt Kart (`76×46` / `56×76`)** veya **İkiz Kare (`76×76`)**,
   * **Tek Kart 4 Satır (`76×88`):** `CPU / GPU / DSK / RAM` sabit birim sütunlu hizalamayla tek kartta.
-* **Uyuyan HDD Koruması (`DiskPowerHelper.cs`):** `GetDevicePowerState` ile uykudaki mekanik HDD'leri uyandırmadan yalnızca aktif diskleri okur; menüde **Sadece SSD / NVMe izle** filtresi bulunur.
+* **Uyuyan HDD Koruması & Windows StorNVMe Yedeği (`DiskPowerHelper.cs`):** `GetDevicePowerState` ile uykudaki mekanik HDD'leri uyandırmadan yalnızca aktif diskleri okur; menüde **Sadece SSD / NVMe izle** filtresi bulunur. NVMe `Warning` / `Critical` eşik sensörleri dışlanır ve LibreHardwareMonitor `0 °C` döndürdüğünde Windows'un yerleşik `StorageDeviceTemperatureProperty` (`StorNVMe`) API'si ile canlı `Composite` sıcaklık otomatik okunur.
 * **Kesin Fiziksel RAM Okuması:** Windows `GlobalMemoryStatusEx` API'si ile 0 ms'de Görev Yöneticisi ile birebir fiziksel RAM (GB ve %) okur.
 * **4 Köşeden Akıcı Ölçeklendirme (`1.0× – 2.0×`):** Herhangi bir köşeden sürükleyerek karşı köşeyi sabit tutup vektörel keskinlikle boyutlandırma; köşeye çift tıkla `1.0×` sıfırlama.
 * **Özel Koyu Pencereler & Yuvarlak Detay İpucu:** `#12151C` + `Nunito` tasarımlı özel koyu PawnIO kurulum ve **Sensör & Profil Tanılama** pencereleri, 2 sütunlu yuvarlak koyu fare ipucu.
@@ -98,7 +98,7 @@ TempWidgetV4/
     <ApplicationIcon>app.ico</ApplicationIcon>
     <AssemblyName>TempWidgetV4</AssemblyName>
     <RootNamespace>TempWidgetV4</RootNamespace>
-    <Version>4.1.0</Version>
+    <Version>4.1.1</Version>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
@@ -139,7 +139,7 @@ TempWidgetV4/
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="4.1.0.0" name="TempWidgetV4.app"/>
+  <assemblyIdentity version="4.1.1.0" name="TempWidgetV4.app"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
@@ -716,7 +716,9 @@ namespace TempWidgetV4.Services
 ### 3.10. `TempWidgetV4/Services/DiskPowerHelper.cs`
 ```csharp
 using System;
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.RegularExpressions;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32.SafeHandles;
@@ -724,14 +726,24 @@ using Microsoft.Win32.SafeHandles;
 namespace TempWidgetV4.Services
 {
     /// <summary>
-    /// Fiziksel disk türünü (NVMe / SSD / HDD) algılar ve uyuyan mekanik HDD'leri
-    /// uyandırmadan (GetDevicePowerState ile) güç durumlarını kontrol eder.
+    /// Fiziksel disk türünü (NVMe / SSD / HDD) algılar, uyuyan mekanik HDD'leri
+    /// uyandırmadan (GetDevicePowerState ile) güç durumlarını kontrol eder ve
+    /// LibreHardwareMonitor'un 0°C döndürdüğü NVMe diskler için Windows'un yerleşik
+    /// StorageDeviceTemperatureProperty (StorNVMe) sıcaklık okumasını sağlar.
     /// </summary>
     public static class DiskPowerHelper
     {
         private const uint FileShareRead = 0x00000001;
         private const uint FileShareWrite = 0x00000002;
         private const uint OpenExisting = 3;
+        private const uint IoctlStorageQueryProperty = 0x002D1400;
+        private const uint StorageDeviceProperty = 0;
+        private const uint StorageDeviceTemperatureProperty = 52;
+        private const int MaxPhysicalDrivesToScan = 16;
+
+        // Disk model adına göre eşleştirilmiş PhysicalDrive indeks önbelleği
+        private static readonly ConcurrentDictionary<string, int> DriveIndexCache =
+            new ConcurrentDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         public static DiskKind ClassifyDisk(IHardware storageHardware)
         {
@@ -748,7 +760,8 @@ namespace TempWidgetV4.Services
                 name.IndexOf("Solid State", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 name.IndexOf("M.2", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 name.IndexOf("EVO", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                name.IndexOf("PRO", StringComparison.OrdinalIgnoreCase) >= 0 && name.IndexOf("Samsung", StringComparison.OrdinalIgnoreCase) >= 0)
+                (name.IndexOf("PRO", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                 name.IndexOf("Samsung", StringComparison.OrdinalIgnoreCase) >= 0))
             {
                 return DiskKind.Ssd;
             }
@@ -764,6 +777,34 @@ namespace TempWidgetV4.Services
                 return idx;
 
             return null;
+        }
+
+        /// <summary>
+        /// Donanım adına göre gerçek Windows PhysicalDrive indeksini bulur.
+        /// Önce model adıyla eşleştirir; bulunamazsa kimlik sonundaki sayıya düşer.
+        /// </summary>
+        public static int? ResolvePhysicalDriveIndex(IHardware storageHardware)
+        {
+            string hwName = NormalizeModelName(storageHardware.Name);
+            if (!string.IsNullOrEmpty(hwName))
+            {
+                if (DriveIndexCache.TryGetValue(hwName, out int cachedIdx) &&
+                    MatchesPhysicalDriveModel(cachedIdx, hwName))
+                {
+                    return cachedIdx;
+                }
+
+                for (int i = 0; i < MaxPhysicalDrivesToScan; i++)
+                {
+                    if (MatchesPhysicalDriveModel(i, hwName))
+                    {
+                        DriveIndexCache[hwName] = i;
+                        return i;
+                    }
+                }
+            }
+
+            return TryExtractDriveIndex(storageHardware);
         }
 
         /// <summary>
@@ -798,6 +839,181 @@ namespace TempWidgetV4.Services
             return true;
         }
 
+        /// <summary>
+        /// Windows'un yerleşik StorNVMe/StorageDeviceTemperatureProperty (PropertyId=52) API'si
+        /// üzerinden diskin anlık Composite sıcaklığını (°C) okur.
+        /// LibreHardwareMonitor 0°C döndüğünde HWiNFO ile çakışmadan güvenilir yedek olarak kullanılır.
+        /// </summary>
+        public static float? TryReadWindowsDeviceTemperature(IHardware storageHardware)
+        {
+            int? driveIndex = ResolvePhysicalDriveIndex(storageHardware);
+            if (!driveIndex.HasValue)
+                return null;
+
+            return TryReadWindowsDeviceTemperatureByIndex(driveIndex.Value);
+        }
+
+        public static float? TryReadWindowsDeviceTemperatureByIndex(int driveIndex)
+        {
+            try
+            {
+                string devicePath = $@"\\.\PhysicalDrive{driveIndex}";
+                using SafeFileHandle handle = CreateFile(
+                    devicePath,
+                    0,
+                    FileShareRead | FileShareWrite,
+                    IntPtr.Zero,
+                    OpenExisting,
+                    0,
+                    IntPtr.Zero);
+
+                if (handle.IsInvalid)
+                    return null;
+
+                var query = new StoragePropertyQuery
+                {
+                    PropertyId = StorageDeviceTemperatureProperty,
+                    QueryType = 0
+                };
+
+                byte[] buffer = new byte[1024];
+                if (!DeviceIoControl(
+                        handle,
+                        IoctlStorageQueryProperty,
+                        ref query,
+                        (uint)Marshal.SizeOf(typeof(StoragePropertyQuery)),
+                        buffer,
+                        (uint)buffer.Length,
+                        out uint bytesReturned,
+                        IntPtr.Zero))
+                {
+                    return null;
+                }
+
+                // STORAGE_TEMPERATURE_DATA_DESCRIPTOR başlığı 24 bayttır; her sensör kaydı 16 bayttır.
+                if (bytesReturned < 24)
+                    return null;
+
+                ushort infoCount = BitConverter.ToUInt16(buffer, 12);
+                if (infoCount == 0)
+                    return null;
+
+                float? firstValidTemp = null;
+                int offset = 24;
+                for (int i = 0; i < infoCount && offset + 16 <= bytesReturned; i++)
+                {
+                    ushort sensorIndex = BitConverter.ToUInt16(buffer, offset);
+                    short tempCelsius = BitConverter.ToInt16(buffer, offset + 2);
+
+                    if (tempCelsius > 0 && tempCelsius < 120)
+                    {
+                        // Index 0, NVMe standardındaki ana Bileşik (Composite) sıcaklıktır.
+                        if (sensorIndex == 0)
+                            return tempCelsius;
+
+                        if (!firstValidTemp.HasValue)
+                            firstValidTemp = tempCelsius;
+                    }
+
+                    offset += 16;
+                }
+
+                return firstValidTemp;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static bool MatchesPhysicalDriveModel(int driveIndex, string normalizedHwName)
+        {
+            string? model = TryQueryDriveModel(driveIndex);
+            if (string.IsNullOrEmpty(model))
+                return false;
+
+            string normalizedModel = NormalizeModelName(model!);
+            if (string.IsNullOrEmpty(normalizedModel))
+                return false;
+
+            return string.Equals(normalizedModel, normalizedHwName, StringComparison.OrdinalIgnoreCase) ||
+                   normalizedModel.IndexOf(normalizedHwName, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   normalizedHwName.IndexOf(normalizedModel, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static string? TryQueryDriveModel(int driveIndex)
+        {
+            try
+            {
+                string devicePath = $@"\\.\PhysicalDrive{driveIndex}";
+                // Erişim bayrağı 0 olduğu için yalnızca çekirdek önbelleğindeki model adını okur, HDD'yi uyandırmaz.
+                using SafeFileHandle handle = CreateFile(
+                    devicePath,
+                    0,
+                    FileShareRead | FileShareWrite,
+                    IntPtr.Zero,
+                    OpenExisting,
+                    0,
+                    IntPtr.Zero);
+
+                if (handle.IsInvalid)
+                    return null;
+
+                var query = new StoragePropertyQuery
+                {
+                    PropertyId = StorageDeviceProperty,
+                    QueryType = 0
+                };
+
+                byte[] buffer = new byte[1024];
+                if (!DeviceIoControl(
+                        handle,
+                        IoctlStorageQueryProperty,
+                        ref query,
+                        (uint)Marshal.SizeOf(typeof(StoragePropertyQuery)),
+                        buffer,
+                        (uint)buffer.Length,
+                        out uint bytesReturned,
+                        IntPtr.Zero))
+                {
+                    return null;
+                }
+
+                if (bytesReturned < 36)
+                    return null;
+
+                uint productIdOffset = BitConverter.ToUInt32(buffer, 16);
+                if (productIdOffset == 0 || productIdOffset >= bytesReturned)
+                    return null;
+
+                int end = (int)productIdOffset;
+                while (end < bytesReturned && buffer[end] != 0)
+                    end++;
+
+                return Encoding.ASCII.GetString(buffer, (int)productIdOffset, end - (int)productIdOffset).Trim();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static string NormalizeModelName(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                return string.Empty;
+
+            return Regex.Replace(raw!.Trim(), @"\s+", " ");
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct StoragePropertyQuery
+        {
+            public uint PropertyId;
+            public uint QueryType;
+            public byte AdditionalParameters;
+        }
+
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Auto)]
         private static extern SafeFileHandle CreateFile(
             string lpFileName,
@@ -807,6 +1023,18 @@ namespace TempWidgetV4.Services
             uint dwCreationDisposition,
             uint dwFlagsAndAttributes,
             IntPtr hTemplateFile);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool DeviceIoControl(
+            SafeFileHandle hDevice,
+            uint dwIoControlCode,
+            ref StoragePropertyQuery lpInBuffer,
+            uint nInBufferSize,
+            [Out] byte[] lpOutBuffer,
+            uint nOutBufferSize,
+            out uint lpBytesReturned,
+            IntPtr lpOverlapped);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -836,6 +1064,7 @@ namespace TempWidgetV4.Services
         public float? Temperature { get; set; }
         public bool IsSleeping { get; set; }
         public bool IsFilteredOut { get; set; }
+        public bool UsedWindowsFallback { get; set; }
     }
 
     public sealed class HardwareSnapshot
@@ -1044,7 +1273,7 @@ namespace TempWidgetV4.Services
 
             if (kind == DiskKind.Hdd)
             {
-                int? driveIdx = DiskPowerHelper.TryExtractDriveIndex(hw);
+                int? driveIdx = DiskPowerHelper.ResolvePhysicalDriveIndex(hw);
                 if (driveIdx.HasValue && !DiskPowerHelper.IsPhysicalDriveAwake(driveIdx.Value))
                 {
                     reading.IsSleeping = true;
@@ -1055,15 +1284,35 @@ namespace TempWidgetV4.Services
 
             UpdateHardwareRecursive(hw);
 
+            // Warning / Critical / Threshold gibi sabit NVMe uyarı limitleri anlık sıcaklık değildir; kesin olarak dışlanır.
             var tempSensor = GetSensors(hw)
-                .Where(s => s.SensorType == SensorType.Temperature && s.Value.HasValue && s.Value.Value > 0f && s.Value.Value < 120f)
+                .Where(s =>
+                    s.SensorType == SensorType.Temperature &&
+                    !IsThresholdTemperatureSensor(s.Name) &&
+                    s.Value.HasValue && s.Value.Value > 0f && s.Value.Value < 120f)
                 .OrderByDescending(s =>
-                    s.Name.Equals("Temperature", StringComparison.OrdinalIgnoreCase) ? 3 :
-                    s.Name.IndexOf("Composite", StringComparison.OrdinalIgnoreCase) >= 0 ? 2 : 1)
+                    s.Name.Equals("Temperature", StringComparison.OrdinalIgnoreCase) ? 4 :
+                    s.Name.IndexOf("Composite", StringComparison.OrdinalIgnoreCase) >= 0 ? 3 :
+                    (s.Name.Equals("Temperature #1", StringComparison.OrdinalIgnoreCase) ||
+                     s.Name.Equals("Temperature 1", StringComparison.OrdinalIgnoreCase)) ? 2 : 1)
                 .FirstOrDefault();
 
-            if (tempSensor?.Value is float val)
+            float? resolvedTemp = tempSensor?.Value;
+
+            // LibreHardwareMonitor 0°C veya boş döndüğünde Windows'un yerleşik StorNVMe sıcaklığını yedek olarak oku.
+            if (!resolvedTemp.HasValue)
             {
+                float? winTemp = DiskPowerHelper.TryReadWindowsDeviceTemperature(hw);
+                if (winTemp.HasValue)
+                {
+                    resolvedTemp = winTemp.Value;
+                    reading.UsedWindowsFallback = true;
+                }
+            }
+
+            if (resolvedTemp.HasValue)
+            {
+                float val = resolvedTemp.Value;
                 reading.Temperature = val;
                 if (!maxTemp.HasValue || val > maxTemp.Value)
                 {
@@ -1073,6 +1322,16 @@ namespace TempWidgetV4.Services
             }
 
             readings.Add(reading);
+        }
+
+        private static bool IsThresholdTemperatureSensor(string? sensorName)
+        {
+            if (string.IsNullOrEmpty(sensorName))
+                return false;
+
+            return sensorName!.IndexOf("Warning", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   sensorName.IndexOf("Critical", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   sensorName.IndexOf("Threshold", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         public string BuildDiagnosticsReport(AppStrings strings, string profileMode, out ThermalProfile cpuProf, out ThermalProfile gpuProf)
@@ -1113,7 +1372,9 @@ namespace TempWidgetV4.Services
                                 : d.IsSleeping
                                     ? strings.DiagnosticsDiskSleeping
                                     : d.Temperature.HasValue
-                                        ? $"{d.Temperature.Value:0.#} °C [{strings.DiagnosticsDiskActive}]"
+                                        ? (d.UsedWindowsFallback
+                                            ? $"{d.Temperature.Value:0.#} °C [{strings.DiagnosticsDiskActive} · Windows NVMe]"
+                                            : $"{d.Temperature.Value:0.#} °C [{strings.DiagnosticsDiskActive}]")
                                         : "--";
                             sb.AppendLine($"  • {d.Name} ({d.Kind}): {state}");
                         }

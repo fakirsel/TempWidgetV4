@@ -15,6 +15,7 @@ namespace TempWidgetV4.Services
         public float? Temperature { get; set; }
         public bool IsSleeping { get; set; }
         public bool IsFilteredOut { get; set; }
+        public bool UsedWindowsFallback { get; set; }
     }
 
     public sealed class HardwareSnapshot
@@ -223,7 +224,7 @@ namespace TempWidgetV4.Services
 
             if (kind == DiskKind.Hdd)
             {
-                int? driveIdx = DiskPowerHelper.TryExtractDriveIndex(hw);
+                int? driveIdx = DiskPowerHelper.ResolvePhysicalDriveIndex(hw);
                 if (driveIdx.HasValue && !DiskPowerHelper.IsPhysicalDriveAwake(driveIdx.Value))
                 {
                     reading.IsSleeping = true;
@@ -234,15 +235,35 @@ namespace TempWidgetV4.Services
 
             UpdateHardwareRecursive(hw);
 
+            // Warning / Critical / Threshold gibi sabit NVMe uyarı limitleri anlık sıcaklık değildir; kesin olarak dışlanır.
             var tempSensor = GetSensors(hw)
-                .Where(s => s.SensorType == SensorType.Temperature && s.Value.HasValue && s.Value.Value > 0f && s.Value.Value < 120f)
+                .Where(s =>
+                    s.SensorType == SensorType.Temperature &&
+                    !IsThresholdTemperatureSensor(s.Name) &&
+                    s.Value.HasValue && s.Value.Value > 0f && s.Value.Value < 120f)
                 .OrderByDescending(s =>
-                    s.Name.Equals("Temperature", StringComparison.OrdinalIgnoreCase) ? 3 :
-                    s.Name.IndexOf("Composite", StringComparison.OrdinalIgnoreCase) >= 0 ? 2 : 1)
+                    s.Name.Equals("Temperature", StringComparison.OrdinalIgnoreCase) ? 4 :
+                    s.Name.IndexOf("Composite", StringComparison.OrdinalIgnoreCase) >= 0 ? 3 :
+                    (s.Name.Equals("Temperature #1", StringComparison.OrdinalIgnoreCase) ||
+                     s.Name.Equals("Temperature 1", StringComparison.OrdinalIgnoreCase)) ? 2 : 1)
                 .FirstOrDefault();
 
-            if (tempSensor?.Value is float val)
+            float? resolvedTemp = tempSensor?.Value;
+
+            // LibreHardwareMonitor 0°C veya boş döndüğünde Windows'un yerleşik StorNVMe sıcaklığını yedek olarak oku.
+            if (!resolvedTemp.HasValue)
             {
+                float? winTemp = DiskPowerHelper.TryReadWindowsDeviceTemperature(hw);
+                if (winTemp.HasValue)
+                {
+                    resolvedTemp = winTemp.Value;
+                    reading.UsedWindowsFallback = true;
+                }
+            }
+
+            if (resolvedTemp.HasValue)
+            {
+                float val = resolvedTemp.Value;
                 reading.Temperature = val;
                 if (!maxTemp.HasValue || val > maxTemp.Value)
                 {
@@ -252,6 +273,16 @@ namespace TempWidgetV4.Services
             }
 
             readings.Add(reading);
+        }
+
+        private static bool IsThresholdTemperatureSensor(string? sensorName)
+        {
+            if (string.IsNullOrEmpty(sensorName))
+                return false;
+
+            return sensorName!.IndexOf("Warning", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   sensorName.IndexOf("Critical", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   sensorName.IndexOf("Threshold", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         public string BuildDiagnosticsReport(AppStrings strings, string profileMode, out ThermalProfile cpuProf, out ThermalProfile gpuProf)
@@ -292,7 +323,9 @@ namespace TempWidgetV4.Services
                                 : d.IsSleeping
                                     ? strings.DiagnosticsDiskSleeping
                                     : d.Temperature.HasValue
-                                        ? $"{d.Temperature.Value:0.#} °C [{strings.DiagnosticsDiskActive}]"
+                                        ? (d.UsedWindowsFallback
+                                            ? $"{d.Temperature.Value:0.#} °C [{strings.DiagnosticsDiskActive} · Windows NVMe]"
+                                            : $"{d.Temperature.Value:0.#} °C [{strings.DiagnosticsDiskActive}]")
                                         : "--";
                             sb.AppendLine($"  • {d.Name} ({d.Kind}): {state}");
                         }
